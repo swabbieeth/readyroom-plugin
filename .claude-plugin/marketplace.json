@@ -8,8 +8,8 @@
     {
       "name": "readyroom",
       "source": "./plugin",
-      "description": "Ready Room in Claude Code: the Ready Room connector, which signs you in through your browser, and a skill for writing your product intent and checking code against it.",
-      "version": "1.1.0"
+      "description": "Ready Room in Claude Code: the Ready Room connector (OAuth or room-scoped key) and the Standard 9 ready-logic skill for live rooms, Logic Channels, and product intent under product/.",
+      "version": "1.2.0"
     }
   ]
 }

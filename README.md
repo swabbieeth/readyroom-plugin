@@ -2,12 +2,8 @@
 
 Adds [Ready Room](https://readyroom.dev) to Claude Code:
 
-- **The Ready Room connector**, at `https://mcp.readyroom.dev/mcp`. Your agent
-  uses it to send your working copy's product intent to Ready Room, open the
-  room card, show another branch or tagged version, check the code against the intent, and ask you questions.
-- **A skill for writing your product intent**: the format of the intent
-  package under `product/` (the Ready Intent Package) and how to
-  validate it, send it, and check code against it.
+- **The Ready Room connector**, at `https://mcp.readyroom.dev/mcp` (or `https://mcp.readyroom.dev/mcp?scope=rooms` for room-only mode). Your agent uses it to read and propose Ready Logic (RL) in live rooms, coordinate via Logic Channels, escalate policy questions, mirror Git working copies, and check code against intent.
+- **The `ready-logic` skill (Ready Standard 9)**: teaches both checkout-free Ready Rooms (progressive reads, dotted proposals, passive discovery, Logic Channels, observed run gaps) and Git Ready Logic Packages (RLPs) under `product/`.
 
 ## Install
 
@@ -35,5 +31,5 @@ To check an intent package's format on your computer, run
 `npx @readyroom/ready validate .` from the repository root (see
 [`@readyroom/ready`](https://www.npmjs.com/package/@readyroom/ready)).
 
-Version 1.1.0. This repository is generated from Ready Room;
+Version 1.2.0. This repository is generated from Ready Room;
 changes made here are overwritten.
