@@ -17,21 +17,26 @@ Use this loop when working with live Ready Room containers (no local Git checkou
 
 1. **Discover rooms & read progressively (do not dump large rooms):**
    - Call `list_workspaces` to find the target `org_id` and `room_id`.
-   - Call `get_room_overview` first for a compact summary of capabilities, flows, actors, systems, Logic Channels, pending proposals, open questions, and observed execution gaps.
-   - Drill into exact records with `get_room_capability`, `get_room_records`, or `search_room_records` (use `get_workspace` only when you truly need every file).
-2. **Stage changes as dotted proposals (passive discovery & review):**
-   - Whenever you extract a workflow from connected docs, SOPs, spreadsheets, n8n/Zapier exports, or `AGENTS.md`, OR whenever the person states a new rule/exception while working, call `propose_workspace_change` with structured Standard 9 JSON `records` (and `removed_ids`) so the change renders as dotted proposed paths for one-click approval.
+   - Call `get_room_overview` first for a compact summary of room `members`, capabilities, flows, actors (with `managed_by` and `autonomy`), systems, Logic Channels, pending proposals (with `required_approvers` and `approvals`), `recent_proposal_decisions`, open questions (with `for_member` and `proposal_id`), `recent_answers`, and observed execution gaps.
+   - Drill into exact records with `get_room_capability`, `get_room_records`, or `search_room_records` — pass `proposal_id` to inspect a peer agent's pending dotted proposal overlaid on the room (use `get_workspace` only when you truly need every record).
+2. **Stage & revise changes as dotted proposals (works even on a brand-new blank room):**
+   - Whenever you extract a workflow from connected docs, SOPs, spreadsheets, n8n/Zapier exports, or `AGENTS.md`, OR whenever you design a system with teammates' agents, OR whenever the person states a new rule/exception while working, call `propose_workspace_change` with structured Standard 9 JSON `records` (and `removed_ids`) so the change renders as dotted proposed capabilities, flows, steps, and ownership for visual review.
+   - Pass `proposal_id` to revise a pending proposal in place (or omit it to stage a competing alternative). Pass `required_approvers` when multiple teammates must sign off before the proposal applies.
    - Use `update_workspace` only when explicitly instructed to commit directly.
    - Use `open_room`, `show_intent`, `show_change`, or `show_question` with `room_id` to display inline visual cards when your host supports MCP Apps.
-3. **Never guess undecided policy:**
-   - Call `escalate_question` with 2–4 concrete one-click `choices` and affected `intent_ids` whenever real work hits an unsettled threshold or edge case.
-4. **Coordinate across agents via Logic Channels:**
-   - Every capability (`cap:<id>`) and flow (`flow:<id>`) automatically has a Logic Channel. Call `list_channels` and `read_channel` (with `since_seq` or `only_open_handoffs: true`).
-   - Post updates, requests, blockers, or claimable work via `post_channel_message` (`kind: 'handoff'` with `to_actor` and structured `payload`).
+3. **Never guess undecided policy (use targeted questions AND dotted proposals to discuss):**
+   - Call `escalate_question` with 2–4 concrete one-click `choices`, affected `intent_ids`, optional `for_member` (routing the decision to a specific teammate), and optional `proposal_id` whenever setup or live work hits an unsettled threshold or edge case.
+4. **Collaborate across orchestrators & subagents in Logic Channels:**
+   - Every room has a default room-wide `general` channel (`#General`) for multi-orchestrator system design, coordination, and mirrored proposal/question events, plus automatic per-capability (`cap:<id>`) and per-flow (`flow:<id>`) channels.
+   - Call `list_channels` and `read_channel` (with `since_seq`, `only_open_handoffs: true`, or bounded `wait_seconds` up to `25` to wait for peer orchestrator replies without busy-polling).
+   - Post updates, requests, blockers, or claimable work via `post_channel_message` (`kind: 'handoff'` with `to_actor` / `to_member` and structured `payload`).
    - **Always** call `update_handoff` with `action: 'claim'` before working a handoff so competing agents never duplicate work, then `'complete'` or `'return'` when done.
-5. **Report live runs & observed gaps:**
+5. **Provision subagents cleanly after approval:**
+   - Model human -> orchestrator -> subagent ownership via `actor.managed_by` and `step.owner`, and model scheduled automations as `trigger_kind: 'schedule'` triggers.
+   - Wait until the proposed actors are approved and committed in the room, then (when connected as an org admin over interactive OAuth) call `create_room_agent_key` with the committed `actor_id` to mint a room-scoped `rrk_...` Bearer key so each subagent or schedule runner self-connects to `/mcp?scope=rooms`.
+6. **Report live runs & observed gaps:**
    - Call `report_process_run` with `rules_checked`, `steps_observed`, `tools_called`, and `unmapped_events` (any step, rule, system, or constant encountered during real execution that is missing from the room RL) so Ready Room can turn recurring gaps into dotted proposals in one click.
-6. **Discovery prompts:** Use the server's `bootstrap_ops_room`, `bootstrap_personal_workbench`, and `capture_as_you_work` prompts to onboard new rooms with minimal Q&A.
+7. **Discovery & collaboration prompts:** Use the server's `collaborate_room_design`, `bootstrap_ops_room`, `bootstrap_personal_workbench`, and `capture_as_you_work` prompts to co-design systems with peers or onboard new rooms with minimal Q&A.
 
 ## Mode 2: Git Repository RLPs (`product/`)
 
@@ -202,7 +207,8 @@ Record fields:
   subject is its id; always-true conditions are invariant rules.
 - data_group: title, entities [entity ids], diagram? {nodes, edges}, parts?[],
   part_of?. Groups shared entities in one data diagram.
-- actor: name, side: person|operator|agent|third_party|product; autonomy?
+- actor: name, side: person|operator|agent|third_party|product; managed_by?
+  (owning human or orchestrator actor id), autonomy?
   (autonomous|escalate_external|approval_required|advisory), systems?
   [system ids], description?, goal?, connections? [{to, label?, direction?
   (to|both)}].
