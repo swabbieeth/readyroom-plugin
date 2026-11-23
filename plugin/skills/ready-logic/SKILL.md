@@ -33,7 +33,7 @@ Use this loop when working with live Ready Room containers (no local Git checkou
    - **Always** call `update_handoff` with `action: 'claim'` before working a handoff so competing agents never duplicate work, then `'complete'` or `'return'` when done.
 5. **Provision subagents cleanly after approval:**
    - Model human -> orchestrator -> subagent ownership via `actor.managed_by` and `step.owner`, and model scheduled automations as `trigger_kind: 'schedule'` triggers.
-   - Wait until the proposed actors are approved and committed in the room, then (when connected as an org admin over interactive OAuth) call `create_room_agent_key` with the committed `actor_id` to mint a room-scoped `rrk_...` Bearer key so each subagent or schedule runner self-connects to `/mcp?scope=rooms`.
+   - Wait until the proposed actors are approved and committed in the room, then (when connected over interactive OAuth) call `create_room_agent_key` with the committed `actor_id` to mint a room-scoped `rrk_...` Bearer key so each subagent or schedule runner self-connects to `/mcp?scope=rooms`. Any org member can mint `read`, `channels`, or `propose` keys; `write` requires org admin role.
 6. **Report live runs & observed gaps:**
    - Call `report_process_run` with `rules_checked`, `steps_observed`, `tools_called`, and `unmapped_events` (any step, rule, system, or constant encountered during real execution that is missing from the room RL) so Ready Room can turn recurring gaps into dotted proposals in one click.
 7. **Discovery & collaboration prompts:** Use the server's `collaborate_room_design`, `bootstrap_ops_room`, `bootstrap_personal_workbench`, and `capture_as_you_work` prompts to co-design systems with peers or onboard new rooms with minimal Q&A.
