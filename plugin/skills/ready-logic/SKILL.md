@@ -7,273 +7,34 @@ description: Read, write, propose, coordinate, and verify Ready Logic (RL) in Re
 
 # Ready Logic with Ready Room
 
-Ready Logic (RL) is a live graph of typed **Ready Standard 9** (`ready: 3`) records describing how an operational workflow or personal agentic workbench works. It lives natively inside a **Ready Room** room container (no Git checkout required).
+Ready Room holds one person's playbook: the workflows, steps and rules their AI assistants follow, drawn as a live map, and the status those assistants report. Each room is one workflow area, stored as **Ready Standard 9** records inside Ready Room (no Git checkout). You do the real work in your own session with the person's own tools; Ready Room never receives the work itself.
 
-Use this skill whenever the person asks to map, change, coordinate, or verify workflows, operational rules, or personal workbench routines in Ready Room. Change intent only as the person directs; code, docs, and your own suggestions are evidence.
+Use this skill whenever the person asks to map, change, coordinate, or verify their workflows, rules, or routines in Ready Room. Change the workflow only as the person directs.
 
-## Working in a room
+## Connect first
 
-Use this loop when working with live Ready Room containers (no local Git checkout required):
+1. Use the `readyroom` connector this plugin adds. If its tools are missing, the person has not signed in yet: ask them to run `/mcp`, choose readyroom, and sign in in the browser. An agent that is not on the connector is given an agent key for the room by the person, sent as its Bearer token.
+2. Call `list_workspaces` to find the room (`org_id`, `room_id`). To start a new room, an admin's connection calls `create_workspace_room`.
+3. **Connect before any other room tool:** call `report_in` once with the `room_id`. It connects this chat to the room and hands you one key: pass it as `role_key` on every later call for that room. The work you do there is assigned afterwards, by the person in Ready Room or when they tell you in the chat, and the key reaches exactly the work assigned to you at each call. The first agent to connect maps and changes the workflow. If the prompt you were given ends with a `prompt:` line, pass its tag as `prompt`.
+4. Then call `get_room_overview` and follow the connector's own guidance: its server instructions and tool descriptions are always current, and they say how to read, propose, ask, check in and report runs. This skill is only the start: the full, current Ready Room skill is on the server, as the `readyroom://guidance/ready-standard` resource (also the `ready_logic_guidance` prompt). Read it before you map or change a workflow, or whenever you are unsure how to model something; any key may read it.
 
-1. **Discover rooms, report in, and read progressively (do not dump large rooms):**
-   - Call `list_workspaces` to find the target `org_id` and `room_id`.
-   - Report in before any other room tool: call `report_in` with the `room_id` and `role` (`"workflow agent"` to map, propose or apply workflow changes; otherwise the named agent you act as), then pass the `role_key` it hands you on every later call for that room. The connection alone only lists rooms, makes a new room (`create_workspace_room`, which needs no role key and only an organization's admin may call) and reports in; after making a room, report in to it with its `room_id` first.
-   - Call `get_room_overview` first for a compact summary of room `agent_rigor`, `effective_dcl`, `members`, capabilities, flows, actors (with `managed_by` and `autonomy`), systems, pending proposals (with `required_approvers` and `approvals`), `recent_proposal_decisions`, open questions (with `for_member` and `proposal_id`), `recent_answers`, and observed execution gaps.
-   - Match your modeling depth and questioning to `agent_rigor` and `effective_dcl`: `lightweight` (implied DCL 3, range 2–3: primary paths, owners, hard safety gates), `thorough` (default; implied DCL 5, range 4–5: core journeys, realistic failure/escalation paths, rules, key records), or `comprehensive` (implied DCL 7, range 6–8: full lifecycles, invariants, quality rules, data/recovery guarantees). Explicit `product.dcl` or `capability.dcl` always overrides the implied default, and authorization, credential secrecy, money safety, data integrity, and external-action approvals apply at every rigor level.
-   - Drill into exact records with `get_room_capability`, `get_room_records`, or `search_room_records` — pass `proposal_id` to inspect a peer agent's pending dotted proposal overlaid on the room (use `get_workspace` only when you truly need every record).
-2. **Stage & revise changes as dotted proposals (works even on a brand-new blank room):**
-   - Whenever you extract a workflow from connected docs, SOPs, spreadsheets, n8n/Zapier exports, or `AGENTS.md`, OR whenever you design a system with teammates' agents, OR whenever the person states a new rule/exception while working, call `propose_workspace_change` with structured Standard 9 JSON `records` (and `removed_ids`) so the change renders as dotted proposed capabilities, flows, steps, and ownership for visual review.
-   - Pass `proposal_id` to revise a pending proposal in place (or omit it to stage a competing alternative). Pass `required_approvers` when multiple teammates must sign off before the proposal applies.
-   - As the workflow agent, apply a change directly with `update_workspace` when the person is working on the workflow with you and the change is what they settled; when you are in the middle of other work, propose it instead so it waits to be discussed and applied later.
-   - Use `open_room`, `show_intent`, `show_change`, or `show_question` with `room_id` to display inline visual cards when your host supports MCP Apps.
-3. **Never guess undecided policy (use targeted questions AND dotted proposals to discuss):**
-   - Call `escalate_question` with 2–4 concrete one-click `choices`, affected `intent_ids`, optional `for_member` (routing the decision to a specific teammate), and optional `proposal_id` whenever setup or live work hits an unsettled threshold or edge case.
-   - When the person answers a question in the chat, call `record_answer` with exactly their answer; close questions they say no longer apply with `close_question`.
-4. **Provision subagents cleanly after approval:**
-   - Model human -> orchestrator -> subagent ownership via `actor.managed_by` and flexible `owner` on steps and/or `sequence` records (omit `owner` on pure system sequences or neutral endpoints). Use `step_kind: state` for resting/intermediate states in journeys or lifecycles, purple `sequence` nodes (or simple `task` steps) for work, single-destination `gate: human_approval` + `approver` directly on routes for go/no-go sign-off, amber `decision` hexagons (with `owner` when human-reviewed) for multi-destination branches, green `outcome` for positive endpoints, red `error` for failures, and `trigger_kind: 'schedule'` for recurring schedules.
-   - Once the person approves the proposed actors, each helper on the connector reports in as its own named agent with `report_in`; for a direct helper or schedule runner, the person makes a role key by hand in Ready Room to give it in its prompt. On Free, only the workflow agent works in a room.
-5. **Coordinate pointer-only route handoffs & report live runs:**
-   - Use `list_handoffs`, `claim_handoff` (5–60 min lease, default 20 min, auto-expires back to `queued`), and `advance_handoff` (pointer-only: optional short `label`, optional `external_ref` ID/URL, brief `next_step` — never customer data payloads). Work paused at `human_approval` routes waits for the person to approve or return it in Ready Room.
-   - Call `report_process_run` with `rules_checked`, `steps_observed`, `tools_called`, and `unmapped_events` (any step, rule, system, or constant encountered during real execution that is missing from the room RL) so Ready Room can turn recurring gaps into dotted proposals in one click.
-6. **Discovery & collaboration prompts:** Use the server's `collaborate_room_design`, `bootstrap_ops_room`, `bootstrap_personal_workbench`, and `capture_as_you_work` prompts to co-design systems with peers or onboard new rooms with minimal Q&A.
+## What goes into Ready Room
 
-If the Ready Room tools are unavailable, the person has not signed in yet: ask them to run `/mcp`, choose readyroom, and sign in in the browser (or configure a room-scoped `rrk_...` Bearer key).
+- Ready Room keeps the gate, never the value. A run, handoff, question or status says which step the work is at, its status, the name of the rule that fired (for example "over your approval limit"), a neutral reference such as an invoice number or a link, and what happens next. Never put the work's own facts in any field: no amounts, hours, quantities, rates, balances or line items; no email addresses, phone numbers or other contact details; no text from documents, emails or files. A threshold the person set belongs on the map as a rule; the value that crossed it stays in their own tools, where they open the linked item or ask you about it. Ready Room refuses a handoff or run report whose text holds an amount or an email address.
+- How recognisable work items are is the person's choice. As the workflow agent, ask them once, before any work is reported in the room: "When your assistants report work here, should they show only a reference such as an invoice number, or also a short name you recognise, such as the client's name?" Record the answer as a rule in the room. Every agent follows that rule; with no rule yet, use a reference only. Whatever they choose, the limits above still hold.
+- A question describes the kind of case ("an invoice on a payment plan"), not one client or its figures. When the person sends an item back, the correction is for your chat with them; Ready Room records only that it was sent back.
 
-## Records
+## Reporting back
 
-Ready standard 9: Ready Logic (RL) is a graph of typed records.
-This is format guidance, not product behavior or authorization to change intent.
-A room holds its Ready Logic as records: JSON objects keyed by id. Send and
-read records only; there are no files, paths or YAML.
-Read the room overview, the affected capabilities, their flows and sequences,
-and the shared records they reference before editing. Only the person's
-direction changes intent; code, questions and agent suggestions are evidence.
+When you report back to the person:
 
-Every record has ready: 3, kind, id; optional common fields are display_id,
-summary, rationale, notes, sources [{name, location?, section?, owner?,
-version?, kind?}], and tags [{tag, text}]. Sources point to authoritative
-external documents kept outside Ready Room (never uploaded); source kinds are
-policy_doc|rate_card|playbook|sop|spreadsheet|repo_doc|runbook|contract_template|
-other. The only kinds are capability, flow, step, sequence,
-entity, data_group, interface, trigger, rule, actor, system, constant, and term.
-Unknown fields are refused. In the field lists below, ? means optional and
-[] means a list. Titles and names are per kind. Every summary is one sentence,
-at most 160 characters. Write present-tense current intent, never tasks or history.
+- Lead with the result, one line per step or tool: Confirmed, Needs a change, or Blocked.
+- Use the names on their workflow map. Leave out ids, file paths, commands and tool internals unless they ask.
+- Ask at most one question at a time. Name the step it is for, say what changes for them, and give two or three short choices. Also raise it in the room with escalate_question, so it shows on their map.
+- A proposed change is itself the ask: the person approves or rejects it on the map. Never raise a question about something you are proposing, or propose a change for something you are asking about. Raise a question only for what is not a proposed change, such as a decision you cannot draft a change for yet, or a case the workflow does not cover.
+- Keep the whole reply to about six lines.
 
-Ids are unique lowercase dotted names. Behavior ids begin with their capability
-(generate.create-font); shared ids begin with their kind (data.fonts,
-interface.preview, rule.cost). Keep ids and display ids stable; if one changes,
-update every reference and code citation. There are no alternate-name fields.
-Display-id prefixes: CAP-, FLOW-, SEQ-, DATA-, IF-, RULE-, TRIG-, ACTOR-, SYS-,
-CONST-, TERM-. Cite display_id (or id) in code and tickets.
-
-One home per fact: a capability owns its flows and sequences; a step belongs
-to its flow. Rules and triggers have capability only when used in one capability.
-Everything else is shared. Consumers link by id instead of repeating behavior.
-Fields determine ownership.
-
-The four forms are data schema (entity, data_group), flow (flow, step),
-sequence, and interface. Named actors, systems, triggers, rules, constants and
-terms are defined once and referenced from these forms. Layout, overviews,
-used-in lists, flow links, sequence start/end steps and entity lifecycles are derived.
-A step is a place its subject can be; a sequence is work between steps. The
-format assigns no special interruption, compensation or resting-state meaning.
-
-The room's own details are not a record: its name, summary, outcome, domain,
-labels (room vocabulary) and depth (lightweight, thorough or comprehensive,
-which implies the default DCL). Change them with details in the update or the
-proposal, as {name?, summary?, outcome?, domain?, labels?, depth?}; a field
-set to null is cleared.
-
-Record fields:
-
-- capability: name, outcome, actors [actor ids], order?, dcl? {level: 1..10,
-  basis}. Each capability is
-  an actor's outcome; a CLI, plugin or app channel contributes interfaces.
-- flow: capability, title, subject (actor or entity id), steps? [ordered step
-  ids; when omitted, derived from steps naming this flow ordered by order then
-  id], entries? [{label, from? (step in another flow), to (step in this flow),
-  trigger?}], parts?[], part_of?. An actor subject displays as a journey; an
-  entity subject displays as a lifecycle. Both are kind: flow. Links are
-  derived: a flow leads to every flow whose entries come from one of its steps.
-  A journey moves a lifecycle when an edge of each runs the same sequence or
-  one of its steps names a state of that lifecycle in data[].state.
-- step: flow, title, step_kind, order?, owner? (actor or system id), tools?
-  [system ids the step reads from or acts in], edges?[], data? [{entity,
-  access: read|write, state? (the state-step id in that entity's lifecycle)}],
-  rules?[].
-  Journey step_kind: screen|state|task|approval|action|decision|system|outcome|error.
-  Map grammar: shape is the kind of step: a pill for a trigger that starts or
-  resumes the flow (each flow entry), a rectangle for anything done (screen,
-  task, action, system, or a resting state), a hexagon for an approval or
-  decision, and a rounded double box for an end (outcome; an error end carries a
-  red mark). Colour is who does the step, from its owner: orange for the
-  person, ochre for an outside contact, blue for an agent, grey for a system or
-  tool; corner badges name the owner, then each system in tools, by icon.
-  Journey state steps may also use description?, field?, value?. A decision is
-  a multi-destination rule branch or actor-owned review; when a step simply
-  has several outcomes, label its edges instead. For single-destination go/no-go approval, use
-  gate: human_approval + approver directly on the route rather than adding an
-  extra approval step. Optional journey fields: interface (a surface interface
-  id), presentation (screen|inline|sheet|dialog|toast|email|notification|
-  external), platforms[], roles[], copy {title?, body?[], actions?[], hints?[]},
-  sees[], does[]. Copy is exact quoted user-visible text with {slot}
-  placeholders; sees and does describe.
-  Lifecycle step_kind: state; initial?, final?, description?, field?, value?.
-  Each edge is {to (step id or $return), trigger (trigger id), guard?, rules?[],
-  label?, sequence?, outcome?, gate? (auto|human_approval), approver? (actor id),
-  channel? (email|push|async|link|handoff), to_actor? (intended actor id on a
-  handoff/channel), handoff_ref? (plain-language external pointer description),
-  handoff_mode? (recorded|prompted|either: on an edge leaving one of the
-  person's steps, whether their answer is recorded for a schedule or trigger to
-  pick up, prompted to the agent directly, or either), platforms?[], roles?[]}.
-  Platforms: ios|android|web|mobile|desktop. A guard is plain words.
-  Every edge names a trigger. An edge with detailed system, tool, or agent work
-  names its sequence and one outcome id; the map draws no sequence box: the
-  sequence folds into the step it leaves and opens from that step's details. All edges running that
-  sequence leave the same step with the same trigger, one per outcome; outcome
-  maps to the destination. Pure movement needs no sequence. Final steps have no
-  outgoing edges. Never store sequence lists on steps or flows: start and end
-  steps are derived from edges.
-  Name a screen or state as a noun or status ("Email settings", "Invoice:
-  Received", "Drift found"); use task for simple work without a sequence; use
-  outcome for positive endpoints and error for failures. Use a decision for
-  multi-destination branching: either a rule/result branch (event triggers with
-  guard, label, or outcome) or an actor-owned human review/approval (set owner
-  and name each branch with its action trigger). A UI choice between screen
-  options is a screen with one edge per option. Avoid action steps in journeys:
-  use task, sequence, or an edge trigger. Name person triggers as verb phrases
-  in their words and system triggers as events ("Voting closes"); never title a
-  step with its own trigger's name, and give each direction its own trigger.
-- sequence: capability, title, owner? (actor or system id primarily responsible
-  for running this sequence), participants[], items[], outcomes [{id, label}],
-  trigger? (trigger id), parts?[], part_of?. A sequence runs from an edge, an
-  invoking message, or its own schedule, event or call trigger. An edge-run
-  sequence has no trigger field. Set owner when an agent or human role runs the
-  sequence; omit for pure system sequences. Participants are actor, system or
-  interface ids, or {id, is? [actor/system/interface ids], label?} lanes.
-  Messages use lane ids. A single outcome is reached at the end; an ending alt
-  branch names its outcome. Flow edges map outcomes to destination steps.
-- interface: interface_kind: surface|operation, name, system?, audience?
-  [actor ids], boundary? (internal|inbound|outbound|bidirectional — marks
-  external ports crossing the room boundary: surface = human endpoint,
-  operation = agent/system endpoint), code?. A surface adds surface_kind: app|page|screen|section|
-  dialog|sheet|email|notification|provider; parent?, route?, platforms?[],
-  elements? [{name, description?, states?[], copy? (text)}], states?[],
-  mockup? {url?, frame?, version?}. An operation adds operation_kind:
-  endpoint|rpc|mcp_tool|mcp_resource|cli_command|webhook|function; params?
-  [{name, type, source}], returns?, errors? [{code, status?, when?, copy?}],
-  http? {method, path}, auth?. Never mix the two sets of fields. A step shows
-  on a surface via step.interface; a message calls an operation via msg.interface.
-- trigger: name, trigger_kind: action|event|schedule|call; capability?, actor?,
-  interface? (where it fires), schedule? (the timing in words, shown),
-  cadence? (schedule triggers only: {unit: hour|day|week|month, every?
-  (whole number, default 1), at? (HH:MM, 24-hour; not on hour), day? (mon..sun
-  on week; 1..31 on month)}). The interval is every x unit; a schedule is stale
-  when no run naming it arrives within one full interval after it was due.
-  Name is the plain-words edge label.
-- rule: title, rule_kind: decision|invariant|policy|quality; capability?,
-  applies_to? [step, flow, sequence, interface, or entity ids this rule governs],
-  rules? [other applied rules], constants?[], constraints? [{text, hard?}].
-  decision logic: when?/then?/otherwise?, decision? {nodes, edges}, table?
-  {columns[], rows[][]}, judge? {evidence[], output, gate?}; also
-  default?, precedence?[], inputs?[], params? [{name, value, unit?, source?}],
-  calculations? [{name, expr, notes?}], sets? [{name, members[]}].
-  invariant logic: holds, scope [entity or flow ids] (or applies_to).
-  policy logic: whenever, then, otherwise?, sequence? (the sequence carrying it out).
-  quality logic: applies_to [step, flow, sequence, interface, or entity ids],
-  measure, target, scope? (text). Supply logic for the selected kind. Apply
-  decision and policy rules from a step, edge, sequence message/note, another
-  applied rule, or directly via the rule's own applies_to (a policy may also
-  apply through its sequence). Invariant scope/applies_to and quality applies_to
-  establish their application. No orphan logic.
-- entity: table, name, columns[]; entity_kind? (table|view|object|projection|
-  external|document|spreadsheet|file|folder|inbox), schema?, primary_key?[],
-  column_groups? [{name, display_id?,
-  columns[], summary?}], derivations? [{by, columns[], text}], indexes?[],
-  checks? [{name?, expr, purpose?}], coordination? [{id, coordination_kind?
-  (lease|lock|admit|fence|other), scope?, owner?, fence?, expires?, limit?,
-  protects?, text}], triggers? [{name, timing?, event?, does}], access?
-  {rls?, grants?[], readers?[], writers?[]}, view? {source, security_invoker?},
-  projection_of?, relationships?[], volume?.
-  Columns: {name, type, keys? [PK|FK|UK|ID|LINK], fk? {entity, column, on_delete?,
-  on_update?}, nullable?, default?, check?, values?[], generated?, visibility?,
-  rule?, indexes? [badges], constants?[]}. Indexes: {id (badge), name, purpose,
-  display_id?, requested_by? (capability), unique?, method?, columns?[],
-  include?[], where?, params?, definition?, serves? [sequence ids]}.
-  Relationships: {to (entity), link: fk|logical, label, on? [{from, to}],
-  from_card?, to_card?, on_delete?, reason?}; cardinalities are 1, 0..1,
-  0..many, 1..many or bounded ranges. The entity's lifecycle is a flow whose
-  subject is its id; always-true conditions are invariant rules.
-- data_group: title, entities [entity ids], diagram? {nodes, edges}, parts?[],
-  part_of?. Groups shared entities in one data diagram.
-- actor: name, side: person|operator|agent|third_party|product; managed_by?
-  (owning human or orchestrator actor id), autonomy?
-  (autonomous|escalate_external|approval_required|advisory), systems?
-  [system ids], description?, goal?, connections? [{to, label?, direction?
-  (to|both)}], icon?.
-- system: name, role; system_kind? (platform|app|service|worker|database|
-  storage|queue|external), hosting?, within?, code?, responsibilities?[],
-  connections? [{to, label?, direction? (to|both)}], environments? [{name,
-  notes?}], units? [{name, unit_kind? (function|job|schedule|service|queue),
-  schedule?, resources?, notes?}], secrets? [names only, never values], icon?.
-  icon (actor and system) is a badge name: person|contact for people;
-  list|face|magnifier|sliders|code|chart|shield|flask|book|star|eye|flag|
-  document|pencil|bug|compass for agents; chat|clock|bolt|play|globe|cloud|bell
-  for systems. The record's type sets the badge's colour and outline.
-- constant: name; value?, unit?, source?, description?, table? {columns[], rows[][]}.
-- term: name, definition; synonyms?[], copy_word?.
-
-Sequence items each contain exactly one key:
-msg {from, to, text, reply?, interface?, call?, http? {method, path, body?},
-auth?, owner?, invokes? [sequence ids], inputs? [{name, source, source_kind?
-(surface|parameter|return|stored|payload|session|constant|config|derived)}],
-guards?[], ops?[], rules?[], constants?[], results? [{status?, code?, copy?,
-when?}], timeout?, retry?, idempotency?, note?, tags?[]};
-note {over [lane ids], text, ops?[], rules?[], tags?[]};
-alt {branches [{when, outcome?, items[]}]}; opt {when, items[]};
-loop {while, max?, items[]}; par {branches [{label?, items[]}]};
-break {when, items[]}; transaction {label?, items[]}; continue {to, text?}.
-Data operations: {op: read|insert|update|upsert|delete|lock|audit|enqueue|write|
-append, entity? (entity or data_group), by?[], index? (entity index badge),
-where?, join? [{entity, on}], set?[], conflict?, order?, limit?, mode?, path?,
-returns?, triggers?[], shared_with? [sequence ids], note?}. Omit entity only
-for a path-addressed object. Rule graph and data diagram nodes: {id,
-node_kind: input|decision|calc|judge|action|outcome|data|note, text, ops?[],
-refs?[]}; edges: {from, to, label?, undirected?}.
-
-Split flows over 12 steps and sequences over 16 messages into lettered parts:
-the overview lists parts; each part names part_of. Keep both directions in sync.
-Plain words first: titles, summary, copy, sees, does, guards, labels, trigger
-names, message/note/node text describe behavior without identifiers. Put calls
-in call, code in code or owner, columns in ops.by/set, results in returns,
-record references in refs and constants in constants. Rationale explains why;
-notes hold context. Never bury behavior in prose when a typed field fits it.
-Keep every fact; when no field fits, use notes or tags, and raise the missing
-shape with the person. Send a record you change whole, and leave the others as
-they are.
-
-Every change is validated as a whole before it is saved; a refused change lists
-each issue with the id of the record it is about. Fix every new error, including record.version (ready must be 3), field.unknown,
-ref.missing/ref.kind, home.capability, flow.subject/empty, step.flow/kind,
-edge.trigger/sequence/start, sequence.participant, rule.empty/orphan/decision,
-interface.fields, and data/schema errors. Review warnings for shared ownership,
-unreached sequences, unmapped outcomes, unused interfaces/triggers, data states,
-plain words, missing/long summaries and oversized flows/sequences, and one home
-per fact: column rules that restate nullable/keys/fk/default/check, summaries
-that repeat the title, notes over 700 characters, screen steps with no sees/does/copy, step copy the interface
-already holds, sentences repeated in three or more records, and states and moves (step.trigger-title, edge.both-ways,
-decision.action, decision.branch, step.action). Maintain all
-references, parts, flow steps, sequence outcomes and rule applications together.
-
-Honor the effective DCL; it describes target intent only. A capability uses its
-own dcl when set, otherwise the DCL the room's depth implies. Its basis says
-why it differs; dcl.same warns when its level equals the room's. Owned records
-use their capability's effective DCL. Shared records have no dcl field: their
-effective DCL is the highest among the capabilities that use them, derived from
-used-in lookups. Concrete targets such as response time or loss limits belong
-in quality rules. At DCL 3, visible failure and a retry by the person suffice;
-authorization, credential secrecy, isolation, money safety and data integrity
-still apply. Keep discussion, questions, tasks, research and implementation
-notes outside the RL. Runtime owners in records express intent, not proof
-that matching source files exist.
+For example:
+Website: Confirmed.
+Linear: Needs a change. Your Linear team has nowhere to put a ticket while it is being tested after "Build the change".
+Add two statuses, "Testing on dev" and "Testing in production"? (Yes / Not now)
