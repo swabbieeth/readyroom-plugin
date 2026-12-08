@@ -52,14 +52,16 @@ When you report back to the person:
 
 Choose the Ready Room card that fits the point you are discussing.
 
-- Agent status (show_agent_work): name this chat, its working job and roles, or its availability and jobs waiting for an agent.
-- Room (open_room): name the template, summarize its areas of work and open questions, and offer to open the room.
-- Question (show_question): show one stored question, its step, why the answer matters, prepared choices and a free-text answer.
-- Records (show_intent): show one to four records per message, one per point. Show a flow's route, a step's owner and tools, or a rule and where it applies.
-- Proposed change (show_change): show Now and Proposed, the affected fields and any issues. Ask for the person's decision. A preview leaves the workflow as it was.
-- Check-in result (check_in): after a real check-in, show totals and one line per returned item with its status and any reason or next step. A waiting item still needs a check-in.
+- Agent status: name this chat, its working job and roles, or its availability and jobs waiting for an agent.
+- Room: name the template, summarize its areas of work and open questions, and offer to open the room.
+- Question: show one stored question, its step, why the answer matters, prepared choices and a free-text answer.
+- Records: show one to four records per message, one per point. Show a flow's route, who performs a step and which tools it uses, or a rule and where it applies.
+- Proposed change: show Now and Proposed, the affected fields and any issues. Ask for the person's decision. A preview leaves the workflow as it was.
+- Check-in result: after a real check-in, show totals and one line per returned item with its status and any reason or next step. A waiting item still needs a check-in.
 
-Use the live card in hosts that render MCP Apps. If the host only supports text, use the card name as a heading and present the same facts as short Markdown rows or bullets. Offer the available choices in chat. Without a connection, use only information the person supplied, identify it as their snapshot, and leave live status and actions pending. When a card already shows the result, use the accompanying message for the next decision.
+Use the live card in hosts that support inline cards. If the host only supports text, use the card name as a heading and present the same facts as short Markdown rows or bullets. Offer the available choices in chat. Without a connection, use only information the person supplied, identify it as their snapshot, and leave live status and actions pending. When a card already shows the result, use the accompanying message for the next decision.
+
+On the connector, use show_agent_work for Agent status, open_room for Room, show_question for Question, show_intent for Records, and show_change for Proposed change. A successful check_in returns the Check-in result.
 
 For example:
 Website: Confirmed.
